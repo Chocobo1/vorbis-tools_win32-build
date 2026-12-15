@@ -31,7 +31,8 @@ os: Visual Studio 2022
 environment:
   REPO_DIR: &REPO_DIR c:\project  # directory created by appveyor
 
-  NASM_URL: https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip
+  NASM_URL: https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip
+  NASM_SHA2_512: 10db9ab6e126342b9dbf9e657220ae405d835578454b4b7601ceea2f03c62e2ed6c90fdec97f1b4a0b93b9734058d0558fc5883e178dee9c958999920c1003c6
 
   CMAKE_GENERATOR_X86: -G "Visual Studio 17 2022" -A "Win32"
   CMAKE_GENERATOR_X64: -G "Visual Studio 17 2022" -A "x64"
@@ -74,6 +75,7 @@ before_build:
   # install NASM
   - cd \
   - appveyor DownloadFile "%NASM_URL%" -FileName "c:\nasm.zip"
+  - ps: '$actualHash = (Get-FileHash ''nasm.zip'' -Algorithm SHA512).Hash; if ($actualHash -ne $env:NASM_SHA2_512) { throw "nasm.zip SHA2-512 does not match. Expected: ''$env:NASM_SHA2_512''. Actual: ''$actualHash''." }'
   - 7z x "nasm.zip" > nul
   - move nasm-* NASM
   - set PATH=%PATH%;c:\NASM;
@@ -119,8 +121,6 @@ before_build:
 build_script:
   - cd "%REPO_DIR%"
   - ps: (Get-Content 'lib\vorbis-tools\share\picture.c') | ForEach-Object { $_ -replace 'flac_picture_parse_eat\(void \*data', 'flac_picture_parse_eat(char *data' } | Set-Content 'lib\vorbis-tools\share\picture.c'
-  # workaround for https://gitlab.xiph.org/xiph/vorbis-tools/-/issues/2329
-  - ps: Add-Content -Path 'lib\vorbis-tools\share\utf8.c' -Value 'void convert_free_charset(void) {}'
   - if exist "lib\vorbis-tools\win32\VS2017" (rd /S /Q "lib\vorbis-tools\win32\VS2017")
   - move /Y "src\vorbis-tools\VS2017" "lib\vorbis-tools\win32"
   - msbuild "lib\vorbis-tools\win32\VS2017\%VORBIS-TOOLS_SOL_FILE%" %VORBIS-TOOLS_MSBUILD_CMD_X86%
@@ -133,8 +133,8 @@ after_build:
   - 'mkdir "win32" "x64"'
   - 'copy "lib\vorbis-tools\win32\VS2017\Release\*.exe" "win32"'
   - 'copy "lib\vorbis-tools\win32\VS2017\x64\Release\*.exe" "x64"'
-  - '7z a -mx9 "vorbis-tools.7z" "Readme.md" "win32" "x64"'  # the artifact must reside at the source repo root
-  - 'powershell -Command "& { $hash = (Get-FileHash -Algorithm SHA256 "vorbis-tools.7z").hash.ToString().toLower(); Write-Host $hash " *vorbis-tools.7z"; }" > "vorbis-tools.7z.sha256"'
+  - '7z a -sfx7z.sfx -mx9 "vorbis-tools.exe" "Readme.md" "win32" "x64"'  # the artifact must reside at the source repo root
+  - 'powershell -Command "& { $hash = (Get-FileHash -Algorithm SHA256 "vorbis-tools.exe").hash.ToString().toLower(); Write-Host $hash " *vorbis-tools.exe"; }" > "vorbis-tools.exe.sha256"'
 
 
 #---------------------------------#
@@ -150,7 +150,7 @@ test: off
 #---------------------------------#
 
 artifacts:
-  - path: vorbis-tools.7z
+  - path: vorbis-tools.exe
     name: exe
-  - path: vorbis-tools.7z.sha256
+  - path: vorbis-tools.exe.sha256
     name: checksum
